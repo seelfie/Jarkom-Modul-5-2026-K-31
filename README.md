@@ -2,9 +2,9 @@
 
 ## Anggota Kelompok
 
-| Nama | NRP | 
-|------|-----|
-| Silfi Rochmatul Auliyah | 5027251008 |
-| Nabila Sharliz Sigit | 5027251054 |
+| Nama | NRP | Soal |
+|------|-----| ----- |
+| Silfi Rochmatul Auliyah | 5027251008 | 1-8 + 19-20 |
+| Nabila Sharliz Sigit | 5027251054 | 9 - 18 |
 
 ## Reporting
