@@ -1886,3 +1886,19 @@ Dari pengujian tersebut terbukti Armisael terisolasi total tanpa ada konfigurasi
 
 **20. Uji kebakaran Geofront: NERV harus bisa dibangun ulang dengan cepat. Pilih tiga node sendiri, minimal satu router. Di tiap node, simpan dulu rule dengan iptables-save ke /root/<nama>.rules. Lalu hapus semua rule iptables termasuk tabel nat, dan hapus rute yang kamu tambahkan sendiri. Pulihkan rule dengan iptables-restore, dan pulihkan rute dengan /root/<nama>.sh. Lakukan pemulihan itu dua kali berturut-turut. Hasilnya harus sama: rule dan rute tidak dobel, dan node berfungsi seperti semula. Buktikan jumlah baris iptables -S dan iptables -t nat -S sama setelah pemulihan pertama dan kedua. Buktikan juga node itu berfungsi lagi.**
 
+Mengambil node Shigeru, Fuyutsuk, dan Gendou dengan menyimpan rules lalu menghapusnya dan melakukan 3 pemulihan didapatkan hasi dari ketiga pemulihan sama dan node itu bisa berfungsi lagi.
+
+![ ](assets/soal-20-simpan-shigeru.jpeg)
+![ ](assets/soal-20-hapus-shigeru.jpeg)
+![ ](assets/soal-20-pulih-2-shigeru.jpeg)
+![ ](assets/soal-20-fuyutsuki-1.jpeg)
+![ ](assets/soal-20-fuyutsuki-2.jpeg)
+![ ](assets/soal-20-cek-normal-1.jpeg)
+![ ](assets/soal-20-cek-normal-2.jpeg)
+![ ](assets/soal-20-cek-normal-3.jpeg)
+![ ](assets/soal-20-gendou-iptables-pertama.png)
+![ ](assets/soal-20-gendou-pemulihan-pertama.png)
+![ ](assets/soal-20-gendou-pemulihan-kedua.png)
+![ ](assets/soal-20-gendou-iptables-pemulihan-kedua.png)
+
+
