@@ -1889,3 +1889,32 @@ Dari pengujian tersebut terbukti Armisael terisolasi total tanpa ada konfigurasi
 ### Babak Final: Siap Dihancurkan, Siap Dibangun Lagi
 
 **20. Uji kebakaran Geofront: NERV harus bisa dibangun ulang dengan cepat. Pilih tiga node sendiri, minimal satu router. Di tiap node, simpan dulu rule dengan iptables-save ke /root/<nama>.rules. Lalu hapus semua rule iptables termasuk tabel nat, dan hapus rute yang kamu tambahkan sendiri. Pulihkan rule dengan iptables-restore, dan pulihkan rute dengan /root/<nama>.sh. Lakukan pemulihan itu dua kali berturut-turut. Hasilnya harus sama: rule dan rute tidak dobel, dan node berfungsi seperti semula. Buktikan jumlah baris iptables -S dan iptables -t nat -S sama setelah pemulihan pertama dan kedua. Buktikan juga node itu berfungsi lagi.**
+
+Pada soal ini tiga node yang dipilih adalah Gendou  sebagai router. Gendou dipilih karena punya NAT, policy DROP, dan 22 rute statis.
+
+Prosedur yang sama dijalankan di ketiga node dan dibagi menjadi tiga script, yaitu `20-simpan.sh`, `20-hapus.sh`, dan `20-pulih.sh`. Script simpan menjalankan `iptables-save` ke `/root/<nama>.rules` lalu mencatat jumlah baris `iptables -S`, `iptables -t nat -S`, dan rute statis sebagai kondisi awal. Script hapus mengembalikan policy ke `ACCEPT` terlebih dahulu karena `iptables -F` tidak mereset policy `DROP`, kemudian menjalankan `-F` dan `-X` pada tabel filter dan nat, lalu menghapus rute statis buatan sendiri. Rute connected dan default route dari DHCP sengaja dibiarkan. Script pulih menjalankan `iptables-restore` dan script rute, lalu membandingkan hasilnya dengan kondisi awal.
+
+Hasilnya tidak dobel karena `iptables-restore` dijalankan tanpa `--noflush`, sehingga isi tabel diganti seluruhnya dan bukan ditambah. Script rute juga hanya berisi `ip route replace`, yang menimpa rute yang sama dan tidak menambah baris baru.
+
+**Node 1: Gendou**
+
+Script rute `/root/Gendou.sh` adalah salinan dari `/root/soal-3-routing.sh`, supaya sesuai pola `/root/<nama>.sh` dari soal.
+
+```sh
+bash 20-simpan.sh Gendou
+bash 20-hapus.sh Gendou
+bash 20-pulih.sh Gendou
+bash 20-pulih.sh Gendou
+```
+
+Pada kondisi awal Gendou punya 10 baris `iptables -S`, 5 baris `iptables -t nat -S`, dan 22 rute statis. Setelah dihapus, `iptables -S` tinggal 3 baris policy `ACCEPT` dan rute statis menjadi 0. Tabel nat masih menampilkan 4 baris karena itu adalah policy bawaan tabel nat (PREROUTING, INPUT, OUTPUT, POSTROUTING), bukan sisa rule. Pada kondisi awal, 5 baris itu terdiri atas 4 policy dan 1 rule MASQUERADE.
+
+Setelah pemulihan pertama dan kedua, angkanya sama persis dengan kondisi awal, yaitu 10 baris, 5 baris, dan 22 rute statis. Kedua pemulihan mencetak `HASIL: SAMA dengan kondisi awal (tidak dobel)`. Rule MASQUERADE hanya muncul satu kali dan tidak memuat IP NAT1, sedangkan 22 rute statis kembali dengan setiap tujuan hanya muncul sekali dan default route DHCP tetap utuh.
+
+```sh
+iptables -S
+iptables -t nat -S
+```
+![alt text](assets/soal-20-gendou-pemulihan-pertama.png)
+
+![alt text](assets/soal-20-gendou-iptables-pertama.png)
