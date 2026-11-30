@@ -502,10 +502,14 @@ Berikut adalah output `test-soal2.sh` pada Gendou.
 
 Pada Gendou, ping ke IP miliknya sendiri selalu berhasil, dan ping ke ketujuh router di sisi seberang (Yui, Hikari, Asuka, Kaji, Misato, Shigeru, Fuyutsuki) juga berhasil. Berikut adalah output pada router lain yang memiliki link ke bawah.
  
-![ ](assets/soal-2-yui.png)
+![ ](assets/soal-2-Yui.png)
+
 ![ ](assets/soal-2-hikari.png)
+
 ![ ](assets/soal-2-asuka.png)
+
 ![ ](assets/soal-2-shigeru.png)
+
 ![ ](assets/soal-2-fuyutsuki.png)
  
 Untuk router yang tidak memiliki link ke bawah (Rei, Mari, Shinji, Kaworu, Kensuke, Ritsuko, Kaji, Misato, Makoto, Maya, dan Toji), cukup ditampilkan `ip -br addr` dan status IP forwarding.
@@ -569,7 +573,7 @@ Berikut adalah rute untuk router lainnya.
  
 Secara keseluruhan terdapat 48 entri rute, yaitu 23 di Gendou (22 rute cabang dan 1 default dari DHCP), 4 di Yui, 2 di Hikari, 3 di Asuka, 2 di Shigeru, 3 di Fuyutsuki, dan 11 default route di router ujung.
  
-Rute dipasang menggunakan script `routing.sh` pada tiap router, bukan melalui Edit network configuration, agar konfigurasi pada soal sebelumnya tidak ikut berubah. Perintah `ip route replace` dipakai agar script aman dijalankan berulang kali.
+Rute dipasang menggunakan script `soal-3-routing.sh` pada tiap router, bukan melalui Edit network configuration, agar konfigurasi pada soal sebelumnya tidak ikut berubah. Perintah `ip route replace` dipakai agar script aman dijalankan berulang kali.
  
 Untuk router Gendou:
 
@@ -740,7 +744,7 @@ iptables -t nat -Z POSTROUTING
 iptables -t nat -L POSTROUTING -n -v
 ```
 
-![alt text](assets/soal-3-nat-gendou.png) 
+![alt text](assets/soal-4-nat-gendou.png) 
  
 Dari output tersebut terlihat Gendou sudah memiliki default route dari DHCP (`default via 192.168.122.1 dev eth0`), dapat melakukan ping ke `8.8.8.8` dan `deb.debian.org`, serta rule `MASQUERADE` sudah terpasang. Counter masih bernilai 0 karena belum ada traffic dari node lain.
  
@@ -857,9 +861,7 @@ ping -c 2 8.8.8.8
 ![ ](assets/soal-5-tes-ping.png)
  
 Ping berhasil dengan 0% packet loss.
- 
-### Babak 2: Mengisi Geofront
- 
+  
 **6. Alamat para pilot: jaringan sudah hidup, tapi para pilot dan staf tidak tahu alamat mereka sendiri. Unit-01 bahkan tidak tahu siapa gateway-nya. Beri IP statis dan gateway ke semua node non-router, sesuai aturan alamat di glosarium. Simpan agar bertahan setelah restart. Tunjukkan ip -br dan ping ke gateway di Unit-01.**
  
 Pada soal ke 6 ini, yang harus dilakukan adalah memberikan IP statis dan gateway kepada seluruh node non-router, dan konfigurasinya harus tetap ada setelah node di-restart. Oleh karena itu konfigurasi dilakukan melalui Edit network configuration pada masing-masing node.
@@ -1263,7 +1265,536 @@ Dari hasil tersebut terlihat bahwa koneksi ke port 80 Pen-Pen dijawab `Welcome t
 
 ---
 
+### Babak 2: Sabotase dan Hantu MAGI 
+
+**9. Jalur belakang diutak-atik: tengah malam masuk laporan bahwa ada yang mengutak-atik jalur belakang di sekitar Shigeru. Lilith tidak mendapat jawaban dari Armisael, padahal Armisael masih bisa ping gateway-nya sendiri. Jalankan break _routing.sh di Shigeru. Buktikan Lilith bisa ping Armisael kembali setelah perbaikan.**
+
+Jalankan script break_routing.sh pada Shigeru
+```sh
+#!/bin/sh
+if [ "$FORCE" != 1 ]; then case "$(hostname)" in *[Ss]higeru*) ;; *) echo "Script ini hanya untuk Shigeru."; exit 1;; esac; fi
+ip2int(){ _o=$IFS; IFS=.; set -- $1; IFS=$_o; echo $(( ($1<<24)+($2<<16)+($3<<8)+$4 )); }
+int2ip(){ echo "$(( ($1>>24)&255 )).$(( ($1>>16)&255 )).$(( ($1>>8)&255 )).$(( $1&255 ))"; }
+[ "$(id -u)" = 0 ] || { echo "Harus dijalankan sebagai root"; exit 1; }
+ADDRS=$(ip -4 -o addr show | while read _ dev fam addr _; do [ "$dev" = lo ] && continue; echo "$dev $addr"; done)
+DEFDEV=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1)
+if ip rule show | grep -q "iif .* lookup 100"; then echo "Script sudah dijalankan sebelumnya"; exit 1; fi
+LANIF=; L30=; LANIP=
+while read dev addr; do
+  [ -z "$dev" ] && continue
+  if [ "${addr#*/}" = 30 ]; then L30="$L30 $dev:${addr%/*}"; else LANIF=$dev; LANIP=${addr%/*}; fi
+done <<EOT
+$ADDRS
+EOT
+UPIF=$DEFDEV; UPIP=; MKIF=; MKIP=
+for e in $L30; do d=${e%%:*}; i=${e#*:}; if [ "$d" = "$UPIF" ]; then UPIP=$i; else MKIF=$d; MKIP=$i; fi; done
+if [ -z "$LANIF" ] || [ -z "$UPIP" ] || [ -z "$MKIF" ]; then
+  echo "Topologi Shigeru belum terdeteksi. Selesaikan soal 2 dan 3 dulu (IP semua interface dan default route ke Gendo)."; exit 1; fi
+MKGW=$(int2ip $(( $(ip2int $MKIP) ^ 3 )))
+P=${P:-${LANIP%.*.*}}
+DOGMA=${DOGMA:-$P.4.72/29}
+echo 0 > /proc/sys/net/ipv4/ip_forward
+ip route replace default via $MKGW dev $MKIF
+ip route del blackhole $DOGMA 2>/dev/null
+ip route add blackhole $DOGMA
+ip route flush table 100 2>/dev/null
+ip route add unreachable default table 100
+ip rule del iif $LANIF lookup 100 priority 90 2>/dev/null
+ip rule add iif $LANIF lookup 100 priority 90
+echo "Script sudah dirusak"
+```
+Mengecek kondisi Shigeru setelah dijalankan script break_routing.sh
+
+![ ](assets/soal-9-shigeru-condition-before.png)
+
+Lalu, memperbaiki di router shigeru untuk pemulihan dengan command
+
+```sh
+ip rule del priority 90
+ip route flush table 100
+ip route del blackhole 10.79.4.72/29
+echo 1 > /proc/sys/net/ipv4/ip_forward
+ip route replace default via 10.79.4.129 dev eth0
+```
+
+Kondisi Shigeru setelah diperbaiki
+
+![ ](assets/soal-9-shigeru-condition-after.png)
+
+Bukti Lilith bisa ping Armisael setelah Shigeru diperbaiki 
+
+![ ](assets/soal-9-bukti-ping.png)
+
+
+**10. Para pilot terkunci di dalam: paginya giliran para pilot mengeluh. Unit-01, Unit-02, dan Unit-00 di Cage tidak bisa ping 8.8.8.8. Padahal Spy di Intel baik-baik saja, dan ping dari Cage ke Lilith normal. Jalankan break nat.sh di Misato dan di Gendo. Filenya sama, dijalankan di masing-masing node. Jelaskan kenapa Cage terdampak tapi Intel tidak. Buktikan Unit-01 bisa ping 8.8.8.8, dan sebutkan di router mana alamat sumber diterjemahkan.**
+
+Baseline node Spy dan Unit sama-sama sukses ping 8.8.8.8, lalu jalankan script break_nat.sh pada Misato dan Gendou
+
+![ ](assets/soal-10-baseline.jpeg)
+
+![ ](assets/soal-10-spy.jpeg)
+
+
+```sh
+#!/bin/sh
+ip2int(){ _o=$IFS; IFS=.; set -- $1; IFS=$_o; echo $(( ($1<<24)+($2<<16)+($3<<8)+$4 )); }
+int2ip(){ echo "$(( ($1>>24)&255 )).$(( ($1>>16)&255 )).$(( ($1>>8)&255 )).$(( $1&255 ))"; }
+[ "$(id -u)" = 0 ] || { echo "Harus dijalankan sebagai root"; exit 1; }
+command -v iptables >/dev/null 2>&1 || { echo "iptables belum ada, mencoba memasang..."; (apt-get update -qq && apt-get install -y -qq iptables) >/dev/null 2>&1 || apk add -q iptables >/dev/null 2>&1; }
+command -v iptables >/dev/null 2>&1 || { echo "iptables gagal dipasang. Pasang manual dulu."; exit 1; }
+ADDRS=$(ip -4 -o addr show | while read _ dev fam addr _; do [ "$dev" = lo ] && continue; echo "$dev $addr"; done)
+DEFDEV=$(ip route show default | sed -n "s/.* dev \([^ ]*\).*/\1/p" | head -1)
+[ -n "$DEFDEV" ] || { echo "Default route belum ada. Selesaikan soal 2 sampai 4 dulu."; exit 1; }
+INTIP=$(echo "$ADDRS" | while read dev addr; do [ "$dev" != "$DEFDEV" ] && { echo "${addr%/*}"; break; }; done)
+P=${P:-${INTIP%.*.*}}
+case "$(hostname)" in
+  *[Mm]isato*) NODE=misato ;;
+  *[Gg]endo*)  NODE=gendo ;;
+  *) [ "$FORCE" = misato ] && NODE=misato; [ "$FORCE" = gendo ] && NODE=gendo
+     [ -n "$NODE" ] || { echo "Jalankan di Misato dan di Gendo."; exit 1; } ;;
+esac
+if [ "$NODE" = misato ]; then
+  CAGEIF=; while read dev addr; do [ "$dev" != "$DEFDEV" ] && { CAGEIF=$dev; CADDR=$addr; break; }; done <<EOT
+$ADDRS
+EOT
+  [ -n "$CAGEIF" ] || { echo "Interface Cage tidak terdeteksi."; exit 1; }
+  len=${CADDR#*/}; ipn=$(ip2int ${CADDR%/*}); mask=$(( (0xFFFFFFFF << (32-len)) & 0xFFFFFFFF ))
+  CAGE=$(int2ip $(( ipn & mask )))/$len
+  UPIF=$DEFDEV
+else
+  WAN=$DEFDEV
+  CAGE=${CAGE:-$P.4.64/29}
+  ip route show | grep -q "^$CAGE " || echo "Subnet tidak terdeteksi"
+fi
+if [ "$NODE" = misato ]; then
+  iptables -t nat -D POSTROUTING -s $CAGE ! -d $P.0.0/16 -o $UPIF -j SNAT --to-source 172.31.99.1 2>/dev/null
+  iptables -t nat -A POSTROUTING -s $CAGE ! -d $P.0.0/16 -o $UPIF -j SNAT --to-source 172.31.99.1
+else
+  iptables -t nat -D POSTROUTING -s $CAGE -o $WAN -j RETURN 2>/dev/null
+  iptables -t nat -I POSTROUTING 1 -s $CAGE -o $WAN -j RETURN
+fi
+echo "Script sudah dirusak"
+```
+Lihat kondisi iptables pada Misato dan Gendou setelah dijalankan script
+
+![ ](assets/soal-10-iptables-misato.jpeg)
+
+![ ](assets/soal-10-iptables-gendou.jpeg)
+
+Cek ping node Unit dan Spy setelah Misato dan Gendou menjalankan script break_nat.sh
+
+![ ](assets/soal-10-unit-gagal.jpeg)
+
+Router tempat alamat sumber diterjemahkan: Gendou, lewat MASQUERADE di eth0 (-s 10.79.0.0/21 ! -d 10.79.0.0/21 -o eth0). Sumber 10.79.4.66 berubah jadi 192.168.122.13, karena Gendou satu-satunya router yang terhubung ke NAT1 dan punya alamat yang dikenal di luar. Misato tidak menerjemahkan apa pun dalam kondisi normal.
+
+Kenapa Cage terdampak: break_nat.sh merusak dua tempat, dan keduanya hanya match subnet Cage 10.79.4.64/29.
+
+Di Misato, SNAT mengubah sumber paket Unit yang menuju internet menjadi 172.31.99.1.
+Di Gendou, paket itu sudah tidak cocok dengan MASQUERADE (-s 10.79.0.0/21), jadi keluar ke NAT1 dengan sumber palsu dan balasannya tidak pernah kembali.
+Rule RETURN di baris pertama Gendou menjamin paket Cage tidak pernah kena MASQUERADE, jadi dengan Misato diperbaiki saja pun Unit tetap gagal.
+
+Kenapa Intel tidak terdampak: Spy ada di 10.79.4.100/30, jalurnya Spy → Kaji → Gendou dan tidak lewat Misato. Subnetnya tidak cocok dengan SNAT maupun RETURN, jadi tetap di-MASQUERADE normal di Gendou.
+
+Kenapa Unit ke Lilith tetap normal: SNAT punya pengecualian ! -d 10.79.0.0/16, jadi traffic internal tidak diubah sumbernya.
+
+
+**11. Casper harus jadi hantu: Casper adalah MAGI paling rahasia. Kalau SEELE tahu ia masih hidup, mereka tahu ke mana harus menyerang. Tidak ada perangkat lain yang boleh mem-ping Casper, termasuk yang satu switch. Casper sendiri tetap boleh mem-ping siapa saja. Layanan TCP 5000 Casper tetap hidup. Buktikan ping ke Casper dari Balthasar dan Lilith gagal, sedangkan ping dari Casper ke keduanya berhasil.**
+
+Pasang rules pada Casped dengan command
+```sh
+iptables -A INPUT -p icmp --icmp-type echo-request -j DROP
+iptables -S INPUT
+```
+
+- Tidak ada yang bisa ping Casper, termasuk Balthasar dan Melchior.
+- Casper tetap bisa ping siapa saja, karena echo-reply yang kembali ke Casper bukan echo-request, jadi tidak kena rule.
+- TCP 5000 tidak tersentuh karena rule hanya match ICMP.
+
+Bukti tidak ada yang bisa ping Casper
+
+![ ](assets/soal-11-balthasar.jpeg)
+![ ](assets/soal-11-lilith.jpeg)
+
+Bukti Casper bisa ping ke siapa aja
+
+![ ](assets/soal-11-casper.jpeg)
+
+
+**12. Teknisi yang kelewat semangat: seorang teknisi menjalankan script hardening di Casper lalu pulang tanpa mengecek. Paginya Casper tidak bisa ping 8.8.8.8 dan tidak bisa apt-get update. Unit-00 juga tidak bisa menyambung ke TCP 5000 Casper. Ping ke Casper tetap ditolak, dan itu memang benar. Jalankan break_fw.sh di Magi-Casper, lalu perbaiki tanpa membatalkan tujuan hardening. Casper tetap menolak semua lalu lintas masuk yang tidak diizinkan, dan policy INPUT tetap DROP. Buktikan nc dari Unit-00 ke Casper port 5000 berhasil dan apt-get update di Casper berhasil.**
+
+Jalankan script break_fw.sh pada Casper
+```sh
+#!/bin/sh
+if [ "$FORCE" != 1 ]; then case "$(hostname)" in *[Cc]asper*) ;; *) echo "Script ini hanya untuk Magi-Casper."; exit 1;; esac; fi
+[ "$(id -u)" = 0 ] || { echo "Harus root"; exit 1; }
+command -v iptables >/dev/null 2>&1 || { echo "iptables belum terpasang (soal 7)."; exit 1; }
+iptables -P INPUT ACCEPT
+iptables -P OUTPUT ACCEPT
+iptables -F INPUT
+iptables -F OUTPUT
+iptables -A INPUT -i lo -j ACCEPT
+iptables -A INPUT -p icmp -j DROP
+iptables -A OUTPUT -p udp --dport 53 -j DROP
+iptables -P INPUT DROP
+echo "Script sudah dirusak"
+```
+
+Bukti kondisi gagal dan timeout
+
+![ ](assets/soal-12-kondisi-gagal.jpeg)
+![ ](assets/soal-12-unit.jpeg)
+
+Melakukan perbaikan di Casper menggunakan command berikut
+```sh
+# Izinkan balasan untuk koneksi yang Casper mulai (taruh sebelum rule DROP icmp)
+iptables -I INPUT 2 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+# Izinkan TCP 5000 hanya dari Unit-00
+iptables -A INPUT -p tcp -s 10.79.4.68 --dport 5000 -j ACCEPT
+
+# Buang blok DNS keluar
+iptables -D OUTPUT -p udp --dport 53 -j DROP
+
+iptables -S
+```
+
+Cek kondisi Casper setelah diperbaiki
+
+![ ](assets/soal-12-perbaikan.jpeg)
+
+Bukti node yang berhasil dan gagal 
+
+![ ](assets/soal-12-unit.jpeg)
+![ ](assets/soal-12-balthasar.jpeg)
+![ ](assets/soal-12-casper.jpeg)
+
+---
+
 ### Babak 3: Mengamankan MAGI dan Zona Sensitif
+
+**13. Brankas Balthasar: Balthasar menyimpan seluruh data Geofront, tapi terlalu banyak yang bisa mengetuk pintunya termasuk tetangga satu switch. Hanya Casper dan semua Pilot yang boleh menyambung ke TCP 5000 dan 5001. Node lain, termasuk yang satu switch, harus langsung ditolak di kedua port itu, bukan dibiarkan menggantung sampai timeout. Lalu lintas lain tidak boleh terganggu. Balthasar tetap harus bisa ping 8.8.8.8 dan menerima balasannya. Buktikan nc ke port 5000 dan 5001: Unit-01 berhasil, Lilith dan Melchior ditolak seketika.**
+
+Pasang rule pada Balthasar dengan command berikut
+```sh
+# Izinkan Casper dan semua pilot (Misato .65 sengaja tidak ikut)
+iptables -I INPUT 1 -p tcp -m multiport --dports 5000,5001 -s 10.79.4.58,10.79.4.66,10.79.4.67,10.79.4.68 -j ACCEPT
+
+# Node lain: tolak seketika dengan TCP RST (bukan DROP)
+iptables -I INPUT 2 -p tcp -m multiport --dports 5000,5001 -j REJECT --reject-with tcp-reset
+
+iptables -S INPUT
+
+iptables -F INPUT
+iptables -A INPUT -p tcp -m multiport --dports 5000,5001 -s 10.79.4.58,10.79.4.66,10.79.4.67,10.79.4.68 -j ACCEPT
+iptables -A INPUT -p tcp -m multiport --dports 5000,5001 -j REJECT --reject-with tcp-reset
+iptables -S INPUT
+```
+![ ](assets/soal-13-balthasar-1.jpeg)
+![ ](assets/soal-13-balthasar-2.jpeg)
+
+Cek pada node Unit dan Casper akann berhasil sebaliknya pada node Lilith dan Melchior akan gagal
+
+![ ](assets/soal-13-unit-casper.jpeg)
+![ ](assets/soal-13-lilith.jpeg)
+![ ](assets/soal-13-melchior.jpeg)
+
+Kondisi tambahan pada Balthasar
+
+![ ](assets/soal-13-kondisi-balthasar.jpeg)
+
+
+**14.Jam kunjungan sang pinguin: Pen-Pen, pinguin Misato, menyimpan sesuatu yang bikin banyak orang penasaran. la hanya boleh dihubungi sesuai jadwal di bawah. Jadwal berlaku untuk ping dan TCP 80 ke Pen-Pen, dari mana pun asalnya. Jam komputer tidak boleh diubah.**
+
+| Kelompok | Jadwal | Keterangan |
+|------|----------|---------|
+| Pilot | 08.00 sampi 16.00 WIB | Hanya Senin sampai Jumat |
+| Staf Geofront | 80 | Setiap Hari |
+| Terduga Dummy System | 8080 | Selalu ditolak |
+| Lainnya | 8080 | Tanpa batasan |
+
+**Simpan jadwal sebagai variabel di awal script Pen-Pen, bernama PILOT_START, PILOT_STOP, PILOT_DAYS, STAF_START, dan STAF_STOP. Untuk uji, ubah variabel itu sampai jadwalnya cocok dengan jam sekarang, lalu sampai tidak cocok. Ingat, iptables membaca jam UTC, 7 jam lebih lambat dari WIB. Tunjukkan hasil ping dari Unit-01, Lilith, dan Spy pada kedua kondisi.**
+
+Jalankan script penpen_schdule.sh pada PenPen
+```sh
+#!/bin/sh
+# ===== JADWAL (WIB) =====
+PILOT_START=08:00
+PILOT_STOP=16:00
+PILOT_DAYS=Mon,Tue,Wed,Thu,Fri
+STAF_START=17:00
+STAF_STOP=23:00
+# ========================
+
+PILOT="10.79.4.66,10.79.4.67,10.79.4.68"
+STAF="10.79.4.0/27"
+DUMMY="10.79.4.51"
+
+[ "$(id -u)" = 0 ] || { echo "Harus root"; exit 1; }
+
+mins(){ echo $(( $(expr "${1%:*}" + 0) * 60 + $(expr "${1#*:}" + 0) )); }
+hhmm(){ printf "%02d:%02d" $(( $1 / 60 )) $(( $1 % 60 )); }
+prevday(){ echo "$1" | sed 's/Mon/Xs/;s/Tue/Mon/;s/Wed/Tue/;s/Thu/Wed/;s/Fri/Thu/;s/Sat/Fri/;s/Sun/Sat/;s/Xs/Sun/'; }
+
+# seg MATCH SRC START_MIN STOP_MIN DAYS  (semua dalam UTC)
+seg(){
+  W=""; [ -n "$5" ] && W="--weekdays $5"
+  iptables -A PENPEN $1 -s $2 -m time --utc --timestart $(hhmm $3) --timestop $(hhmm $4) $W -j ACCEPT
+}
+
+# allow MATCH SRC START_WIB STOP_WIB [DAYS_WIB]
+allow(){
+  s=$(( $(mins $3) - 420 )); e=$(( $(mins $4) - 420 )); d=$5
+  if [ $s -ge 0 ]; then
+    seg "$1" $2 $s $e "$d"
+  elif [ $e -lt 0 ]; then
+    seg "$1" $2 $((s+1440)) $((e+1440)) "$(prevday "$d")"
+  else
+    seg "$1" $2 $((s+1440)) 1439 "$(prevday "$d")"
+    seg "$1" $2 0 $e "$d"
+  fi
+}
+
+iptables -N PENPEN 2>/dev/null; iptables -F PENPEN
+iptables -C INPUT -j PENPEN 2>/dev/null || iptables -I INPUT 1 -j PENPEN
+
+# hanya ping dan tcp 80 yang diatur
+for m in "-p icmp --icmp-type echo-request" "-p tcp --dport 80"; do
+  case "$m" in
+    *icmp*) RJ="-j REJECT --reject-with icmp-host-prohibited" ;;
+    *)      RJ="-j REJECT --reject-with tcp-reset" ;;
+  esac
+  # Terduga Dummy: selalu ditolak
+  iptables -A PENPEN $m -s $DUMMY $RJ
+  # Pilot: hanya di jadwal, di luar itu ditolak
+  allow "$m" $PILOT $PILOT_START $PILOT_STOP $PILOT_DAYS
+  iptables -A PENPEN $m -s $PILOT $RJ
+  # Staf Geofront: hanya di jadwal, setiap hari
+  allow "$m" $STAF $STAF_START $STAF_STOP
+  iptables -A PENPEN $m -s $STAF $RJ
+done
+# sumber lain: tidak ada rule, jadi bebas
+
+echo "Jadwal terpasang. Sekarang: $(TZ=Asia/Jakarta date) | UTC: $(date -u)"
+iptables -S PENPEN
+```
+
+- Semua jendela dihitung dalam menit, lalu dipecah otomatis kalau melewati tengah malam UTC, dengan hari ikut digeser untuk bagian sebelum tengah malam.
+- Jadwal asli (Pilot 08:00-16:00, Staf 17:00-23:00) menghasilkan satu rule per kelompok, sama seperti sebelumnya.
+- Sesudah script jalan, jam WIB dan UTC ikut ditampilkan, jadi sekalian jadi bukti jam komputer tidak diubah
+
+Siapkan listener lalu uji jam sekarang pada Pen Pen
+
+![ ](assets/soal-14-port-jam.jpeg)
+
+Jalankan script untuk kondisi A, yaitu saat jadwal cocok dengan jam sekarang
+```sh
+#!/bin/bash
+H=$((10#$(TZ=Asia/Jakarta date +%H)))
+S=$(printf '%02d:00' $(( (H+23)%24 ))); E=$(printf '%02d:59' $(( (H+1)%24 )))
+sed -i "s/^PILOT_START=.*/PILOT_START=\"$S\"/; s/^PILOT_STOP=.*/PILOT_STOP=\"$E\"/; s/^STAF_START=.*/STAF_START=\"$S\"/; s/^STAF_STOP=.*/STAF_STOP=\"$E\"/; s/^PILOT_DAYS=.*/PILOT_DAYS=\"Mon,Tue,Wed,Thu,Fri,Sat,Sun\"/" /root/soal14.sh
+bash /root/soal14.sh
+```
+
+![ ](assets/soal-14-uji-cocok.jpeg)
+
+Lalu tes beberapa node (Unit 01, Lilith, dan Spy) untuk kondisi A
+
+![ ](assets/soal-14-unit-01-success.jpeg)
+![ ](assets/soal-14-lilith.jpeg)
+![ ](assets/soal-14-spy.jpeg)
+
+Jalankan script untuk kondisi B, yaitu saat jadwal tidak cocok dengan jam sekarang
+```sh
+#!/bin/bash
+H=$((10#$(TZ=Asia/Jakarta date +%H)))
+S=$(printf '%02d:00' $(( (H+3)%24 ))); E=$(printf '%02d:00' $(( (H+4)%24 )))
+sed -i "s/^PILOT_START=.*/PILOT_START=\"$S\"/; s/^PILOT_STOP=.*/PILOT_STOP=\"$E\"/; s/^STAF_START=.*/STAF_START=\"$S\"/; s/^STAF_STOP=.*/STAF_STOP=\"$E\"/; s/^PILOT_DAYS=.*/PILOT_DAYS=\"Mon,Tue,Wed,Thu,Fri,Sat,Sun\"/" /root/soal14.sh
+bash /root/soal14.sh
+```
+
+![ ](assets/soal-14-uji-tidak-cocok.jpeg)
+
+Tes beberapa node (Unit 01, Lilith, dan Spy) untuk kondisi B
+
+![ ](assets/soal-14-unit-01-failed.jpeg)
+![ ](assets/soal-14-lilith.jpeg)
+![ ](assets/soal-14-spy.jpeg)
+
+Kembalikan kondisi dengan menjalakan script balikin.sh, lalu cek kembali
+```sh
+#!/bin/bash
+sed -i 's/^PILOT_START=.*/PILOT_START="08:00"/; s/^PILOT_STOP=.*/PILOT_STOP="16:00"/; s/^PILOT_DAYS=.*/PILOT_DAYS="Mon,Tue,Wed,Thu,Fri"/; s/^STAF_START=.*/STAF_START="17:00"/; s/^STAF_STOP=.*/STAF_STOP="23:00"/' /root/soal14.sh
+bash /root/soal14.sh
+```
+
+![ ](assets/soal-14-jam.jpeg)
+
+
+**15. Banjir ping di pusat komando: Instrumentality makin dekat, dan semua orang berebut mem-ping Tokyo3-Core. Banjir ping bisa melumpuhkannya. Batasi Tokyo3-Core agar hanya menjawab maksimal 5 ping per detik, dan buang kelebihannya. Aturan ini tidak boleh mengganggu ping di bawah batas. Aturan ini juga tidak boleh membatasi ping yang dikirim Tokyo3-Core sendiri. Pastikan rule benar-benar mengenai paket yang dituju. Periksa urutan rule dan jenis paketnya. Buktikan ping rapat dari Lilith, misalnya ping -i 0.1-c 50, sebagian hilang, dan tunjukkan counter rule pembuangan naik. Buktikan ping biasa semuanya berhasil, dengan jeda minimal 3 detik di antaranya.**
+
+Pasang rule pada Tokyo3-Core sebagai berikut:
+```sh
+#!/bin/bash
+[ "$(id -u)" = 0 ] || { echo "Harus root"; exit 1; }
+
+# hapus SEMUA rule lompat ke PINGLIMIT (berapa pun jumlahnya)
+while iptables -D INPUT -p icmp --icmp-type echo-request -j PINGLIMIT 2>/dev/null; do :; done
+iptables -F PINGLIMIT 2>/dev/null
+iptables -X PINGLIMIT 2>/dev/null
+
+iptables -N PINGLIMIT
+iptables -A PINGLIMIT -m limit --limit 5/second --limit-burst 5 -j ACCEPT
+iptables -A PINGLIMIT -j DROP
+iptables -I INPUT 1 -p icmp --icmp-type echo-request -j PINGLIMIT
+
+iptables -L INPUT -n -v --line-numbers
+iptables -L PINGLIMIT -n -v --line-numbers
+```
+- INPUT baris 1: PINGLIMIT icmp ... icmptype 8 berarti hanya echo-request masuk yang diarahkan ke chain itu. Echo-reply (type 0) dan ping keluar Tokyo3-Core tidak kena.
+- PINGLIMIT: baris 1 ACCEPT limit: avg 5/sec burst 5, baris 2 DROP. Urutannya benar, ACCEPT berbatas di atas DROP.
+- grep -c PINGLIMIT = 1: hanya ada satu rule lompat, tidak dobel.
+
+![ ](assets/soal-15-rule.jpeg)
+
+Lakukan tes ping pada Lilith (ping cepat dan ping biasa)
+
+![ ](assets/soal-15-lilith.jpeg)
+
+Lakukan juga ping keluar yang hasilnya seharusnya tidak dibatasi 
+
+![ ](assets/soal-15-tokyo3-core.jpeg)
+![ ](assets/soal-15-tokyo3-core-(1).jpeg)
+
+
+**16. Pencuri yang mencoba setiap pintu: dari Switch-Lab, Dummy-Plug mengetuk port sensitif Tokyo3-Core satu per satu seperti pencuri. Ritsuko ingin tahu setiap percobaannya, dan pintunya harus dibanting. Setiap koneksi TCP dari Dummy-Plug ke port 22, 23, dan 3306 di Tokyo3-Core harus dicatat di log dengan prefix huruf besar SCAN-NERV:, lalu ditolak seketika. Port 80 dan 8080 tetap bisa diakses, dan klien lain tidak boleh terganggu. Buktikan nc -w dari Dummy-Plug ke port 22, 23, dan 3306 langsung ditolak, dan ke port 80 dan 8080 berhasil. Tunjukkan counter rule pencatatan, karena log kernel sering tidak terlihat di container.**
+
+Pasang rule dan siapkan listener pada Tokyo3-Core
+```sh
+#!/bin/bash
+[ "$(id -u)" = 0 ] || { echo "Harus root"; exit 1; }
+
+DUMMY=10.79.4.51
+
+# hapus semua rule lompat ke SCANNERV berdasarkan nomor baris (dari bawah ke atas)
+for n in $(iptables -L INPUT --line-numbers -n | awk '$2=="SCANNERV"{print $1}' | sort -rn); do
+  iptables -D INPUT $n
+done
+iptables -F SCANNERV 2>/dev/null
+iptables -X SCANNERV 2>/dev/null
+
+iptables -N SCANNERV
+iptables -A SCANNERV -p tcp -j LOG --log-prefix "SCAN-NERV: " --log-level 4
+iptables -A SCANNERV -p tcp -j REJECT --reject-with tcp-reset
+
+iptables -I INPUT 1 -p tcp -s $DUMMY -m multiport --dports 22,23,3306 --syn -j SCANNERV
+
+iptables -L INPUT -n -v --line-numbers
+iptables -L SCANNERV -n -v --line-numbers
+```
+
+- INPUT baris 1: SCANNERV hanya untuk TCP dari 10.79.4.51 (Dummy-Plug) ke port 22, 23, 3306, dan hanya paket SYN (tcp flags:0x17/0x02). Klien lain dan port 80/8080 tidak kena.
+- SCANNERV: baris 1 LOG dengan prefix SCAN-NERV: , baris 2 REJECT tcp-reset.
+- (1 references): hanya satu rule lompat, tidak dobel.
+
+![ ](assets/soal-16-rule-listener.jpeg)
+
+Atur port pada Dummy-Plug yang harus ditolak
+
+```sh
+for p in 22 23 3306; do time nc -zv -w 5 10.79.4.106 $p; done
+```
+
+![ ](assets/soal-16-dummy-plug-port.jpeg)
+
+Lalu tes port yang diizinka Dummy-Plug
+
+![ ](assets/soal-16-dummy-plug-tes.jpeg)
+
+Tes pada klien lain untuk membuktikan bahwa koneksi klien lain tidak terganggu
+
+![ ](assets/soal-16-tes-klien-lain.jpeg)
+
+Cek counter rule pencatatan di Tokyo3-Core
+
+![ ](assets/soal-16-scannerv.jpeg)
+
+
+**17.Sihir hitam di jalur paket: Ritsuko meninggalkan memo di meja Gendo. Paket dari Casper ke Zeruel tidak pernah sampai ke Zeruel, karena ada router yang diam-diam mengalihkannya ke tempat lain. "Cari saja router yang menjadi gateway Switch-Terminal." Gendo menyuruhmu meniru router yang diam-diam itu untuk menjebak siapa pun. Di Fuyutsuki, alihkan setiap koneksi TCP dari Magi- Casper ke Zeruel supaya sampai di Pen-Pen. Casper tidak boleh sadar. Balasan yang ia terima harus tetap terlihat datang dari Zeruel. Ping tidak dialihkan. Nyalakan listener port 9000 di Pen-Pen dan Zeruel. Dari Casper, kirim pesan ke IP Zeruel port 9000. Buktikan pesan itu muncul di Pen-Pen, bukan di Zeruel. Tunjukkan juga tabel conntrack di Fuyutsuki.**
+
+Pasang rule berikut pada Fuyutsuki:
+```sh
+#!/bin/bash
+[ "$(id -u)" = 0 ] || { echo "Harus root"; exit 1; }
+CASPER=10.79.4.58; ZERUEL=10.79.4.82; PENPEN=10.79.3.194
+
+# hapus rule lama (berapa pun jumlahnya)
+while iptables -t nat -D PREROUTING -i eth1 -p tcp -s $CASPER -d $ZERUEL -j DNAT --to-destination $PENPEN 2>/dev/null; do :; done
+
+iptables -t nat -A PREROUTING -i eth1 -p tcp -s $CASPER -d $ZERUEL -j DNAT --to-destination $PENPEN
+echo 1 > /proc/sys/net/ipv4/ip_forward
+
+iptables -t nat -L PREROUTING -n -v --line-numbers
+```
+
+![ ](assets/soal-17-rule.jpeg)
+
+Jalankan listener pada Pen-Pen dan Zeruel, lalu kirim pesan dari Casper. Pesan akan muncul hanya pada Pen-Pen
+
+![ ](assets/soal-17-listener-penpen.jpeg)
+![ ](assets/soal-17-listener-zeruel.jpeg)
+![ ](assets/soal-17-ping-tidak-teralihkan.jpeg)
+
+Tabel conntrack pada Fuyutsuki:
+
+![ ](assets/soal-17-tabel-conntrack.jpeg)
+
+**18.Gerbang Monolith dan Radar: Monolith dan Radar menyimpan rahasia terbesar NERV, dan Shigeru menjaganya tanpa kompromi. Pasang aturan di Shigeru. Node di dalam zona boleh memulai koneksi ke mana saja, dan balasannya tetap sampai. Node di luar zona tidak boleh memulai koneksi ke dalam zona. Satu pengecualian: ping dari subnet Terminal boleh masuk. Tolak berdasarkan arah datangnya, yaitu semua yang datang dari sisi Shigeru yang menghadap Gendo. Jangan menulis subnet luar satu per satu, supaya subnet baru langsung ikut terblokir. Buktikan ping Casper ke Zeruel berhasil, sedangkan ping Lilith ke Zeruel gagal.**
+
+Jalankan rules pada Shigeru:
+```sh
+#!/bin/bash
+[ "$(id -u)" = 0 ] || { echo "Harus root"; exit 1; }
+OUT=eth0                 # sisi yang menghadap Gendou
+TERMINAL=10.79.4.56/29   # subnet Switch-Terminal (Casper)
+
+# bersihkan chain lama
+while iptables -D FORWARD -j ZONA 2>/dev/null; do :; done
+iptables -F ZONA 2>/dev/null; iptables -X ZONA 2>/dev/null
+iptables -N ZONA
+
+# 1) balasan / koneksi yang sudah ada selalu lewat
+iptables -A ZONA -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+# 2) pengecualian: ping dari subnet terminal boleh masuk ke zona
+iptables -A ZONA -i $OUT -s $TERMINAL -p icmp --icmp-type echo-request -j ACCEPT
+# 3) apa pun yang datang dari sisi Gendou ditolak
+iptables -A ZONA -i $OUT -j REJECT --reject-with icmp-host-prohibited
+# 4) sisanya (dari dalam zona) boleh
+iptables -A ZONA -j ACCEPT
+
+iptables -I FORWARD 1 -j ZONA
+echo 1 > /proc/sys/net/ipv4/ip_forward
+iptables -L FORWARD -n -v --line-numbers
+iptables -L ZONA -n -v --line-numbers
+```
+![ ](assets/soal-18-rule.jpeg)
+
+Jalankan tes ping nc dan bukti pada node Casper, Lilith, dan Zeruel
+
+![ ](assets/soal-18-casper-ping.jpeg)
+![ ](assets/soal-18-casper-nc.jpeg)
+![ ](assets/soal-18-lilith-ping.jpeg)
+![ ](assets/soal-18-lilith-nc.jpeg)
+![ ](assets/soal-18-zeruel-ping.jpeg)
+
+Counter pada Shigeru:
+
+![ ](assets/soal-18-iptables-shigeru.jpeg)
+
+- Zona: semua di belakang Shigeru (eth1 dan eth2). Sisi luar adalah eth0, yang menghadap Gendou.
+- Aturan 1: ESTABLISHED,RELATED di paling atas, jadi koneksi yang dimulai dari dalam zona dan balasannya lolos.
+- Aturan 2 dan 3: semua yang masuk lewat eth0 ditolak (REJECT), kecuali ICMP echo-request dari subnet terminal 10.79.4.56/29.
+- Aturan 4: pakai -i eth0 (arah datang), bukan daftar subnet, jadi subnet baru di belakang Gendou otomatis ikut terblokir.
+- Bukti: Casper ping Zeruel berhasil, Lilith ping Zeruel gagal, counter rule naik sesuai.
 
 **19. Hukuman untuk sang pengkhianat: hitung mundur tinggal beberapa menit. Armisael tidak boleh lagi bicara dengan siapa pun, tapi Zeruel di sebelahnya tidak boleh ikut terhukum. Blokir semua lalu lintas masuk dan keluar Armisael, termasuk ke gateway dan tetangga satu switch. Isolasi tidak boleh dikerjakan di dalam Armisael, karena pengkhianat tidak bisa dipercaya. Untuk uji nc, nyalakan listener TCP 9000 di Armisael, Zeruel, dan Lilith. Ke Seele pakai TCP 53. Buktikan ping dan nc dari Armisael ke Seele, Zeruel, dan Lilith gagal. Buktikan ping dan nc dari Zeruel ke Seele dan Lilith berhasil.**
 
@@ -1358,3 +1889,32 @@ Dari pengujian tersebut terbukti Armisael terisolasi total tanpa ada konfigurasi
 ### Babak Final: Siap Dihancurkan, Siap Dibangun Lagi
 
 **20. Uji kebakaran Geofront: NERV harus bisa dibangun ulang dengan cepat. Pilih tiga node sendiri, minimal satu router. Di tiap node, simpan dulu rule dengan iptables-save ke /root/<nama>.rules. Lalu hapus semua rule iptables termasuk tabel nat, dan hapus rute yang kamu tambahkan sendiri. Pulihkan rule dengan iptables-restore, dan pulihkan rute dengan /root/<nama>.sh. Lakukan pemulihan itu dua kali berturut-turut. Hasilnya harus sama: rule dan rute tidak dobel, dan node berfungsi seperti semula. Buktikan jumlah baris iptables -S dan iptables -t nat -S sama setelah pemulihan pertama dan kedua. Buktikan juga node itu berfungsi lagi.**
+
+Pada soal ini tiga node yang dipilih adalah Gendou  sebagai router. Gendou dipilih karena punya NAT, policy DROP, dan 22 rute statis.
+
+Prosedur yang sama dijalankan di ketiga node dan dibagi menjadi tiga script, yaitu `20-simpan.sh`, `20-hapus.sh`, dan `20-pulih.sh`. Script simpan menjalankan `iptables-save` ke `/root/<nama>.rules` lalu mencatat jumlah baris `iptables -S`, `iptables -t nat -S`, dan rute statis sebagai kondisi awal. Script hapus mengembalikan policy ke `ACCEPT` terlebih dahulu karena `iptables -F` tidak mereset policy `DROP`, kemudian menjalankan `-F` dan `-X` pada tabel filter dan nat, lalu menghapus rute statis buatan sendiri. Rute connected dan default route dari DHCP sengaja dibiarkan. Script pulih menjalankan `iptables-restore` dan script rute, lalu membandingkan hasilnya dengan kondisi awal.
+
+Hasilnya tidak dobel karena `iptables-restore` dijalankan tanpa `--noflush`, sehingga isi tabel diganti seluruhnya dan bukan ditambah. Script rute juga hanya berisi `ip route replace`, yang menimpa rute yang sama dan tidak menambah baris baru.
+
+**Node 1: Gendou**
+
+Script rute `/root/Gendou.sh` adalah salinan dari `/root/soal-3-routing.sh`, supaya sesuai pola `/root/<nama>.sh` dari soal.
+
+```sh
+bash 20-simpan.sh Gendou
+bash 20-hapus.sh Gendou
+bash 20-pulih.sh Gendou
+bash 20-pulih.sh Gendou
+```
+
+Pada kondisi awal Gendou punya 10 baris `iptables -S`, 5 baris `iptables -t nat -S`, dan 22 rute statis. Setelah dihapus, `iptables -S` tinggal 3 baris policy `ACCEPT` dan rute statis menjadi 0. Tabel nat masih menampilkan 4 baris karena itu adalah policy bawaan tabel nat (PREROUTING, INPUT, OUTPUT, POSTROUTING), bukan sisa rule. Pada kondisi awal, 5 baris itu terdiri atas 4 policy dan 1 rule MASQUERADE.
+
+Setelah pemulihan pertama dan kedua, angkanya sama persis dengan kondisi awal, yaitu 10 baris, 5 baris, dan 22 rute statis. Kedua pemulihan mencetak `HASIL: SAMA dengan kondisi awal (tidak dobel)`. Rule MASQUERADE hanya muncul satu kali dan tidak memuat IP NAT1, sedangkan 22 rute statis kembali dengan setiap tujuan hanya muncul sekali dan default route DHCP tetap utuh.
+
+```sh
+iptables -S
+iptables -t nat -S
+```
+![alt text](assets/soal-20-gendou-pemulihan-pertama.png)
+
+![alt text](assets/soal-20-gendou-iptables-pertama.png)
