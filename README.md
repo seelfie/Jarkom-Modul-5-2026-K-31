@@ -74,7 +74,7 @@ Contoh perhitungan satu subnet: LAN Sachiel (Switch-Bunker, gateway Kensuke)
 6. IP terpakai = 56 + 2 (network ID dan broadcast) = **58**, sehingga sisa = 64 - 58 = **6**.
 Berikut adalah gambar pohon IP hasil pembagian VLSM. Subnet yang dilingkari merah adalah subnet yang dilewati jalur dari Dummy-Plug ke Armisael, yaitu **L9** (`10.79.4.48/29`), **P13** (`10.79.4.156/30`), **P3** (`10.79.4.116/30`), **P6** (`10.79.4.128/30`), dan **L14** (`10.79.4.80/29`). Jalurnya adalah Dummy-Plug, Switch-Lab, Ritsuko, Asuka, Gendou, Shigeru, Switch-Monolith, lalu Armisael.
  
-![alt text](assets/soal-3-vlsm-tree.png)
+![alt text](assets/soal-1-vlsm-tree.png)
 
 **2. Geofront gelap gulita: kabel sudah ditarik, tapi saat Misato menekan tombol daya, Geofront tetap gelap. Tidak ada alamat dan tidak ada rute. Pasang semua node di GNS3 sesuai topologi. Beri IP ke tiap interface router sesuai soal 1, lalu aktifkan IP forwarding di semua router. Hanya Gendo yang terhubung ke NAT1 dan mendapat alamat lewat DHCP. Router lain baru bisa memasang paket setelah soal 4, karena internet baru ada saat itu. Tunjukkan ip -br di tiap router dan ping dua ujung tiap link router ke router.**
  
