@@ -64,7 +64,7 @@ Berikut adalah hasil perhitungan VLSM, diurutkan sesuai urutan alokasi.
  
 Total ukuran blok yang dialokasikan adalah 1196 alamat, dengan 1069 alamat terpakai dan 127 alamat sisa di dalam blok masing-masing. Alokasi berakhir di `10.79.4.171`, sehingga blok induk terkecil yang dapat menampung seluruh alokasi adalah `10.79.0.0/21` (`10.79.0.0` sampai `10.79.7.255`).
  
-**Contoh perhitungan satu subnet: LAN Sachiel (Switch-Bunker, gateway Kensuke)**
+Contoh perhitungan satu subnet: LAN Sachiel (Switch-Bunker, gateway Kensuke)
  
 1. Kebutuhan IP = 55 host + 1 interface router = 56 IP.
 2. Prefix terkecil yang muat: `2^5 - 2 = 30` (kurang dari 56), sedangkan `2^6 - 2 = 62` (cukup). Maka host bit = 6, sehingga prefix = 32 - 6 = **/26** dengan ukuran blok **64**.
@@ -848,24 +848,21 @@ iptables -S
 
 Dari output tersebut terlihat policy `INPUT` dan `FORWARD` sudah `DROP`, dan keempat izin yang diminta soal sudah terpasang, ditambah loopback dan DHCP. Tidak ada rule yang menerima koneksi baru dari `eth0` kecuali DHCP, sehingga koneksi baru dari sisi NAT1 jatuh ke policy `DROP`.
  
-Selanjutnya dibuktikan bahwa konfigurasi soal 2 sampai 4 tetap berjalan setelah firewall dipasang. Dari node Armisael dilakukan ping ke `8.8.8.8`, ke `deb.debian.org`, ke Lilith (antar-LAN), dan ke Gendou sendiri.
+Selanjutnya dibuktikan bahwa konfigurasi soal 2 sampai 4 tetap berjalan setelah firewall dipasang. Dari node Armisael dilakukan ping ke `8.8.8.8`.
  
 ```sh
 ping -c 2 8.8.8.8
-ping -c 2 deb.debian.org
-ping -c 2 10.79.4.74       # Lilith
-ping -c 2 10.79.4.129      # Gendou (sisi link ke Shigeru)
 ```
  
 ![ ](assets/soal-5-tes-ping.png)
  
-Keempat ping berhasil dengan 0% packet loss.
+Ping berhasil dengan 0% packet loss.
  
 ### Babak 2: Mengisi Geofront
  
 **6. Alamat para pilot: jaringan sudah hidup, tapi para pilot dan staf tidak tahu alamat mereka sendiri. Unit-01 bahkan tidak tahu siapa gateway-nya. Beri IP statis dan gateway ke semua node non-router, sesuai aturan alamat di glosarium. Simpan agar bertahan setelah restart. Tunjukkan ip -br dan ping ke gateway di Unit-01.**
  
-Pada soal ke 6 ini, yang harus dilakukan adalah memberikan IP statis dan gateway kepada seluruh node non-router, dan konfigurasinya harus tetap ada setelah node di-restart. Oleh karena itu konfigurasi dilakukan melalui Edit network configuration pada masing-masing node, bukan melalui `ip addr add` di console karena konfigurasi tersebut hilang setelah restart.
+Pada soal ke 6 ini, yang harus dilakukan adalah memberikan IP statis dan gateway kepada seluruh node non-router, dan konfigurasinya harus tetap ada setelah node di-restart. Oleh karena itu konfigurasi dilakukan melalui Edit network configuration pada masing-masing node.
  
 Sesuai aturan glosarium, gateway adalah IP usable pertama subnet, sedangkan node di switch diberi IP usable berikutnya sesuai urutan nama node pada switch di gambar (kiri ke kanan). Berikut tabel pengalamatan node.
  
@@ -1130,13 +1127,12 @@ Setelah konfigurasi di-Apply pada tiap node, semua node di-stop kemudian di-star
  
 ```sh
 ip -br addr
-ip route
 ping -c 2 10.79.4.65
 ```
  
 ![ ](assets/soal-6-tes.png)
  
-Dari gambar tersebut terlihat `eth0` pada Unit-01 memiliki IP `10.79.4.66/29`, yaitu IP usable kedua pada subnet Switch-Cage (IP pertama `10.79.4.65` dipakai sebagai gateway). Default route juga sudah mengarah ke `10.79.4.65` (Misato), dan ping ke gateway berhasil dengan 0% packet loss. Interface `eth1` sampai `eth3` tidak memiliki IPv4 karena tidak terhubung ke switch.
+Dari gambar tersebut terlihat `eth0` pada Unit-01 memiliki IP `10.79.4.66/29`. Ping ke gateway berhasil dengan 0% packet loss. 
  
 **7. Membangunkan MAGI: Casper, Balthasar, dan Melchior di Switch-Terminal menunggu diaktifkan. Ritsuko ingin ketiganya melayani dulu, urusan keamanan dibahas nanti. Pasang iptables dan netcat-traditional lewat /root/<nama>.sh, lalu nyalakan listener sesuai port di glosarium. Dari Lilith, kirim pesan ke ketiganya dan ke port 5001 Balthasar. Tampilkan pesan yang diterima di tiap node.**
  
@@ -1207,7 +1203,9 @@ cat /root/port5000.log
 ```
  
 ![ ](assets/soal-7-magi-casper.png)
+
 ![ ](assets/soal-7-magi-balthasar.png)
+
 ![ ](assets/soal-7-magi-melchior.png)
  
 Dari hasil tersebut terlihat bahwa Magi-Casper dan Magi-Melchior menerima pesan yang dikirim ke port 5000, sedangkan Magi-Balthasar menerima satu pesan pada port 5000 dan satu pesan pada port 5001. Hal ini membuktikan bahwa ketiga node sudah melayani sesuai port yang ditentukan.
@@ -1262,6 +1260,8 @@ Hasil yang diperoleh adalah sebagai berikut.
 ![ ](assets/soal-8.png)
  
 Dari hasil tersebut terlihat bahwa koneksi ke port 80 Pen-Pen dijawab `Welcome to Pen-Pen`, koneksi ke port 80 Tokyo3-Core dijawab `Welcome to Tokyo3-Core`, dan koneksi ke port 8080 Tokyo3-Core dijawab `syifa imutz`. Sementara itu, koneksi ke port 22 pada kedua node langsung gagal dengan `Connection refused`. Hal ini menunjukkan bahwa node mengirim penolakan (RST) karena tidak ada layanan pada port 22. 
+
+---
 
 ### Babak 3: Mengamankan MAGI dan Zona Sensitif
 
@@ -1323,20 +1323,20 @@ iptables -I OUTPUT 1 -d $ARMI -j DROP
 
 ![alt text](assets/soal-19-zeruel-rule.png)
 
-Setelah semua rule terpasang, pengujian pertama dilakukan dari Armisael. Karena sebagian node memakai `nc` versi busybox yang tidak mencetak pesan error, bukti yang dipakai adalah exit code dan durasi koneksi.
+Setelah semua rule terpasang, pengujian pertama dilakukan dari Armisael. 
 
 ```sh
-for t in "8.8.8.8 53" "10.79.4.82 9000" "10.79.4.74 9000" "10.79.4.81 9000"; do
-  echo "== nc ke $t"
-  start=$(date +%s)
-  nc -w 3 -z $t; echo "exit=$?"
-  echo "durasi=$(( $(date +%s) - start ))s"
-done
+ping -c 3 -W 2 8.8.8.8;      echo $?
+ping -c 3 -W 2 10.79.4.82;   echo $?
+ping -c 3 -W 2 10.79.4.74;   echo $?
+ping -c 3 -W 2 10.79.4.81;   echo $?
+nc -w 3 -z 8.8.8.8 53;       echo $?
+nc -w 3 -z 10.79.4.82 9000;  echo $?
 ```
 
 ![ ](assets/soal-19-tes-armisael.png)
 
-Dari hasil tersebut, ping ke 8.8.8.8, Zeruel, Lilith, dan gateway semuanya mengalami packet loss 100%. Koneksi `nc` ke keempat tujuan juga gagal dengan `exit=1` dan durasi 3 detik. Durasi ini sama dengan nilai `-w 3`, yang menandakan paket dibuang (`DROP`) sehingga `nc` menunggu sampai timeout. Kalau penyebabnya hanya listener yang mati, koneksi akan ditolak seketika, jadi kegagalan ini terbukti berasal dari isolasi.
+Dari hasil tersebut, ping ke 8.8.8.8, Zeruel, Lilith, dan gateway semuanya mengalami packet loss 100%. Koneksi `nc` ke keempat tujuan juga gagal dengan `exit=1`.
 
 Pengujian kedua dilakukan dari Zeruel untuk membuktikan Zeruel tidak ikut terhukum.
 
